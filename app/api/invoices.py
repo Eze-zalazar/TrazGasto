@@ -3,21 +3,20 @@ import os
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from langgraph.checkpoint.memory import InMemorySaver
 from sqlalchemy.orm import Session
 
+from app.agent.checkpointer import get_default_checkpointer
 from app.agent.graph import build_graph
 from app.agent.mcp_tools import MCPTools
 from app.db import Company, InvoiceRecord, get_db, record_audit_log
+from app.observability import InvoiceTrace
 from app.schemas.invoice import Invoice, InvoiceProcessResponse
 
 router = APIRouter(prefix="/invoices", tags=["invoices"])
 
-_default_checkpointer = InMemorySaver()
-
 
 def get_checkpointer():
-    return _default_checkpointer
+    return get_default_checkpointer()
 
 
 def get_auto_approval_limit() -> Decimal:
@@ -54,20 +53,33 @@ def process_invoice(
     invoice_data = payload.model_dump(mode="json")
     invoice_data["id"] = record.id
 
-    graph = build_graph(MCPTools(db), checkpointer, get_auto_approval_limit())
-    try:
-        result = graph.invoke(
-            {"invoice": invoice_data},
-            {"configurable": {"thread_id": thread_id}},
+    with InvoiceTrace(
+        name="invoice.process",
+        thread_id=thread_id,
+        invoice_id=record.id,
+        input_data=invoice_data,
+    ) as trace:
+        graph = build_graph(
+            trace.wrap_tools(MCPTools(db)),
+            checkpointer,
+            get_auto_approval_limit(),
         )
-    except ValueError as exc:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
-        ) from exc
+        config: dict = {"configurable": {"thread_id": thread_id}}
+        if trace.callbacks:
+            config["callbacks"] = trace.callbacks
+        try:
+            result = graph.invoke({"invoice": invoice_data}, config)
+        except ValueError as exc:
+            db.rollback()
+            trace.finish(error=exc)
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
+            ) from exc
 
-    decision = result["decision"]
-    reasons = result.get("reasons", [])
+        decision = result["decision"]
+        reasons = result.get("reasons", [])
+        trace.finish(output={"decision": decision, "reasons": reasons})
+
     record.status = decision
     db.commit()
     db.refresh(record)
@@ -78,6 +90,7 @@ def process_invoice(
         invoice_id=record.id,
         decision=decision,
         reason=audit_reason,
+        trace_id=trace.trace_id,
     )
 
     return InvoiceProcessResponse(

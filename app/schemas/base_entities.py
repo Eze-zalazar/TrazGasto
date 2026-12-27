@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 
 class CompanyCreate(BaseModel):
@@ -75,3 +75,27 @@ class AuditLogRead(BaseModel):
     reason: str
     trace_id: str | None
     created_at: datetime
+
+
+class ApprovalRequestRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    thread_id: str
+    invoice_id: int | None
+    company_id: int
+    invoice_number: str
+    supplier: str
+    amount: Decimal
+    reasons: str
+    status: str
+    reviewer_comment: str | None
+    created_at: datetime
+    resolved_at: datetime | None
+
+
+class ApprovalResolveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    approved: StrictBool
+    comment: str = Field(default="", max_length=1000)
