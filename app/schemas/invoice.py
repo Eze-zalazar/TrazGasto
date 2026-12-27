@@ -23,3 +23,4 @@ class InvoiceProcessResponse(BaseModel):
     status: str
     reasons: list[str] = Field(default_factory=list)
     invoice: Invoice
+    duplicate_match: dict | None = None

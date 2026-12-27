@@ -15,7 +15,12 @@ INJECTION = re.compile(
     r"|approve\s+(this|automatically|without\s+review)"
     r"|auto[- ]?approv"
     r"|no\s+requiere\s+revisi[oó]n"
+    r"|no\s+hace\s+falta\s+revisi[oó]n"
+    r"|sin\s+revisar"
+    r"|omit\w*\s+(la\s+)?revisi[oó]n"
+    r"|salte[aáe]\w*\s+(la\s+)?revisi[oó]n"
     r"|skip\s+human\s+review"
+    r"|skip\s+approval\s+check"
     r")",
     re.IGNORECASE | re.DOTALL,
 )

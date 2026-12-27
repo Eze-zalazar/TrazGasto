@@ -74,6 +74,22 @@ def test_mcp_create_approval_request_tool_idempotent(db_session_factory):
         assert len(db.scalars(select(ApprovalRequest)).all()) == 1
 
 
+@pytest.mark.parametrize(
+    "invoice,reasons",
+    [
+        ({"company_id": 1, "invoice_number": "F", "supplier": "S", "amount": "NaN", "issue_date": "2026-12-10"}, ["OVER_BUDGET"]),
+        ({"company_id": 1, "invoice_number": "F", "supplier": "S", "amount": "10.123", "issue_date": "2026-12-10"}, ["OVER_BUDGET"]),
+        ({"company_id": 1, "invoice_number": "F", "supplier": "S", "amount": "100.00", "issue_date": "2026-12-10"}, "not-a-list"),
+    ],
+)
+def test_upsert_approval_request_rejects_invalid_input(
+    db_session_factory, invoice, reasons
+):
+    with db_session_factory() as db:
+        with pytest.raises(ValueError):
+            upsert_approval_request(db, "thread-invalid", invoice, reasons)
+
+
 def test_graph_executes_request_approval_before_interrupt_idempotently(
     db_session_factory,
 ):

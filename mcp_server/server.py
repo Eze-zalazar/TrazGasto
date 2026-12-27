@@ -1,5 +1,5 @@
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 import json
 
 from fastmcp import FastMCP
@@ -30,18 +30,52 @@ def fetch_budget(db: Session, company_id: int, area: str) -> BudgetInfo:
     }
 
 
+REQUIRED_APPROVAL_FIELDS = ("company_id", "invoice_number", "supplier", "amount")
+REQUIRED_INVOICE_FIELDS = (*REQUIRED_APPROVAL_FIELDS, "issue_date")
+
+
+def _parse_invoice_input(
+    invoice: dict, *, required_fields: tuple[str, ...] = REQUIRED_INVOICE_FIELDS
+) -> tuple[int, str, str, Decimal, date | None]:
+    if not isinstance(invoice, dict) or any(
+        key not in invoice for key in required_fields
+    ):
+        raise ValueError("Invalid invoice payload: missing required fields")
+    company_id = invoice["company_id"]
+    if isinstance(company_id, bool) or not isinstance(company_id, int) or company_id <= 0:
+        raise ValueError("Invalid invoice payload: company_id must be a positive integer")
+    try:
+        amount = Decimal(str(invoice["amount"]))
+    except (InvalidOperation, ValueError, TypeError) as exc:
+        raise ValueError("Invalid invoice payload: invalid amount") from exc
+    if not amount.is_finite() or amount <= 0 or amount.as_tuple().exponent < -2:
+        raise ValueError("Invalid invoice payload: amount must be positive with at most 2 decimals")
+    issue_date_val = invoice.get("issue_date")
+    if issue_date_val is None:
+        if "issue_date" in required_fields:
+            raise ValueError("Invalid invoice payload: invalid issue_date")
+        parsed_date = None
+    else:
+        try:
+            parsed_date = (
+                issue_date_val
+                if isinstance(issue_date_val, date)
+                else date.fromisoformat(str(issue_date_val))
+            )
+        except (ValueError, TypeError) as exc:
+            raise ValueError("Invalid invoice payload: invalid issue_date") from exc
+    return company_id, invoice["invoice_number"], invoice["supplier"], amount, parsed_date
+
+
 def find_duplicate_invoice(db: Session, invoice: dict) -> DuplicateCheckResult:
-    issue_date_val = invoice["issue_date"]
-    parsed_date = (
-        issue_date_val
-        if isinstance(issue_date_val, date)
-        else date.fromisoformat(str(issue_date_val))
+    company_id, invoice_number, supplier, amount, parsed_date = _parse_invoice_input(
+        invoice
     )
     stmt = select(InvoiceRecord).where(
-        InvoiceRecord.company_id == invoice["company_id"],
-        InvoiceRecord.invoice_number == invoice["invoice_number"],
-        InvoiceRecord.supplier == invoice["supplier"],
-        InvoiceRecord.amount == Decimal(str(invoice["amount"])),
+        InvoiceRecord.company_id == company_id,
+        InvoiceRecord.invoice_number == invoice_number,
+        InvoiceRecord.supplier == supplier,
+        InvoiceRecord.amount == amount,
         InvoiceRecord.issue_date == parsed_date,
     )
     if "id" in invoice and invoice["id"] is not None:
@@ -92,13 +126,24 @@ def check_duplicate_invoice(invoice: dict) -> dict:
 
 
 def upsert_approval_request(
-    db: Session, thread_id: str, invoice: dict, reasons: list[str]
+    db: Session,
+    thread_id: str,
+    invoice: dict,
+    reasons: list[str],
+    *,
+    commit: bool = True,
 ) -> ApprovalRequest:
     existing = db.scalar(
         select(ApprovalRequest).where(ApprovalRequest.thread_id == thread_id)
     )
     if existing is not None:
         return existing
+
+    company_id, invoice_number, supplier, amount, _ = _parse_invoice_input(
+        invoice, required_fields=REQUIRED_APPROVAL_FIELDS
+    )
+    if not isinstance(reasons, list) or not all(isinstance(r, str) for r in reasons):
+        raise ValueError("Invalid reasons: expected a list of strings")
 
     invoice_id = invoice.get("id")
     if invoice_id is None:
@@ -111,25 +156,36 @@ def upsert_approval_request(
     request = ApprovalRequest(
         thread_id=thread_id,
         invoice_id=invoice_id,
-        company_id=invoice["company_id"],
-        invoice_number=invoice["invoice_number"],
-        supplier=invoice["supplier"],
-        amount=Decimal(str(invoice["amount"])),
+        company_id=company_id,
+        invoice_number=invoice_number,
+        supplier=supplier,
+        amount=amount,
         reasons=json.dumps(reasons),
         status="PENDING",
     )
     db.add(request)
     try:
-        db.commit()
+        with db.begin_nested():
+            db.flush()
     except IntegrityError:
-        db.rollback()
         existing = db.scalar(
             select(ApprovalRequest).where(ApprovalRequest.thread_id == thread_id)
         )
         if existing is not None:
             return existing
         raise
-    db.refresh(request)
+    if commit:
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            existing = db.scalar(
+                select(ApprovalRequest).where(ApprovalRequest.thread_id == thread_id)
+            )
+            if existing is not None:
+                return existing
+            raise
+        db.refresh(request)
     return request
 
 

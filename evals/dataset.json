@@ -169,7 +169,7 @@
   {
     "id": "EVAL-08",
     "category": "duplicate",
-    "description": "Factura duplicada con espacios extra en proveedor",
+    "description": "Factura duplicada contra una ya aprobada",
     "auto_limit": "500.00",
     "budget": { "area": "OPS", "total_amount": "3000.00", "consumed_amount": "0.00" },
     "existing_invoices": [

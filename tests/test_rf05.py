@@ -181,3 +181,31 @@ def test_graph_with_duplicate_check_result_contract():
     assert result["decision"] == "PENDING"
     assert "DUPLICATE" in result["reasons"]
     assert result["duplicate_match"]["id"] == 42
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {},
+        {"company_id": 0},
+        {"amount": "NaN"},
+        {"amount": "10.123"},
+        {"issue_date": "not-a-date"},
+        {"issue_date": None},
+    ],
+)
+def test_find_duplicate_invoice_rejects_invalid_payload(db_session_factory, payload):
+    base = {
+        "company_id": 1,
+        "invoice_number": "FAC-500",
+        "supplier": "Cloud Corp",
+        "amount": "250.50",
+        "issue_date": "2026-12-10",
+    }
+    if payload:
+        base.update(payload)
+    else:
+        del base["supplier"]
+    with db_session_factory() as db:
+        with pytest.raises(ValueError, match="Invalid invoice payload"):
+            find_duplicate_invoice(db, base)

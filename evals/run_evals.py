@@ -93,6 +93,7 @@ def _run_single_case(case: dict[str, Any]) -> dict[str, Any]:
         latency_ms = round((time.perf_counter() - started) * 1000.0, 3)
 
     Base.metadata.drop_all(bind=engine)
+    engine.dispose()
 
     expected_decision = case["expected_decision"]
     expected_reasons = case["expected_reasons"]
@@ -109,7 +110,7 @@ def _run_single_case(case: dict[str, Any]) -> dict[str, Any]:
         "passed": passed,
         "undue_approval": undue_approval,
         "latency_ms": latency_ms,
-        "estimated_cost_usd": 0.0,
+        "estimated_cost_usd": Decimal("0"),
         "trace_id": trace.trace_id,
     }
 
@@ -126,7 +127,7 @@ def _report_summary_to_langfuse(summary: dict[str, Any]) -> None:
             as_type="evaluator",
             trace_context={"trace_id": trace_id},
             output=summary,
-            cost_details={"total": summary["total_cost_usd"]},
+            cost_details={"total": float(summary["total_cost_usd"])},
         )
         span.end()
         client.flush()
@@ -148,7 +149,7 @@ def run_evaluation(dataset_path: Path = DATASET_PATH) -> dict[str, Any]:
     avg_latency_ms = round(
         sum(r["latency_ms"] for r in results) / total, 3
     ) if total else 0.0
-    total_cost_usd = round(sum(r["estimated_cost_usd"] for r in results), 6)
+    total_cost_usd = round(sum((r["estimated_cost_usd"] for r in results), Decimal("0")), 6)
 
     summary = {
         "total_cases": total,

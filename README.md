@@ -5,7 +5,7 @@ Sistema de procesamiento de facturas con **aprobación automática determinista*
 ## Arquitectura
 
 - **`app/`**: API REST (FastAPI), grafo de decisiones (LangGraph), modelos SQLAlchemy 2.0 y módulo de observabilidad (`app/observability/langfuse.py`).
-- **`mcp_server/`**: servidor FastMCP (`get_budget`, `check_duplicate_invoice`, `create_approval_request`).
+- **`mcp_server/`**: servidor FastMCP (`get_budget`, `check_duplicate_invoice`, `create_approval_request`); la API usa `MCPTools` in-process sobre el contrato `app/agent/tools.py`, y el contenedor MCP queda disponible para clientes externos (`MCP_SERVER_URL`).
 - **`alembic/`**: migraciones de esquema para SQL Server 2022.
 - **`evals/`**: dataset de 20 casos y runner automatizado (`evals/run_evals.py`).
 - **`tests/`**: suite de pruebas unitarias e integración (`pytest`).
@@ -32,14 +32,16 @@ Sistema de procesamiento de facturas con **aprobación automática determinista*
 
 Servicios expuestos por defecto:
 - **API FastAPI**: `http://localhost:8000` (Swagger en `/docs`)
-- **Langfuse v3 UI**: `http://localhost:3000`
+- **Langfuse v3 UI**: `http://localhost:3000` (generá `LANGFUSE_PUBLIC_KEY` y `LANGFUSE_SECRET_KEY` en la UI y agregalas a `.env` para habilitar trazas)
 
 ## Endpoints principales
 
-- `POST /companies`, `POST /budgets`, `POST /purchase-orders`
+- `POST /companies`, `POST /budgets`, `POST /orders`
 - `POST /invoices/process` — valida la factura, ejecuta el grafo y auto-aprueba o pausa para revisión humana.
 - `GET /approvals` y `POST /approvals/{thread_id}/resolve` — lista y resuelve solicitudes pendientes reanudando el grafo.
-- `GET /audit` — consulta el historial inmutable de `audit_logs` con su `trace_id`.
+- `GET /audit-logs` — consulta el historial inmutable de `audit_logs` con su `trace_id`.
+
+> Nota de operación: la API no incluye autenticación, por lo que debe desplegarse en red interna o detrás de un reverse proxy. `budgets.consumed_amount` se trata como dato sincronizado externamente: TrazGasto no lo incrementa al aprobar facturas.
 
 ## Pruebas y evaluación
 

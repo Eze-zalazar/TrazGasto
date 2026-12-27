@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 import pytest
 from fastapi.testclient import TestClient
 from langgraph.checkpoint.memory import InMemorySaver
@@ -6,7 +8,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.api.invoices import get_checkpointer
-from app.db import ApprovalRequest, AuditLog, Base, InvoiceRecord, get_db
+from app.db import ApprovalRequest, AuditLog, Base, Company, InvoiceRecord, get_db
 from app.main import app
 
 
@@ -153,3 +155,35 @@ def test_resolve_twice_returns_409(client: TestClient, db_session_factory, monke
             select(AuditLog).where(AuditLog.invoice_id == paused["invoice_id"])
         ).all()
         assert len(logs) == 2
+
+
+def test_resolve_without_checkpoint_returns_409(client, db_session_factory):
+    with db_session_factory() as db:
+        company = Company(name="Acme SA", tax_id="30-90909090-9")
+        db.add(company)
+        db.flush()
+        db.add(
+            ApprovalRequest(
+                thread_id="orphan-thread",
+                company_id=company.id,
+                invoice_number="FAC-904",
+                supplier="Cloud Corp",
+                amount=Decimal("800.00"),
+                reasons='["OVER_AUTO_LIMIT"]',
+                status="PENDING",
+            )
+        )
+        db.commit()
+
+    resp = client.post(
+        "/approvals/orphan-thread/resolve",
+        json={"approved": True, "comment": "OK"},
+    )
+    assert resp.status_code == 409
+
+    with db_session_factory() as db:
+        req = db.scalar(
+            select(ApprovalRequest).where(ApprovalRequest.thread_id == "orphan-thread")
+        )
+        assert req.status == "PENDING"
+        assert db.scalars(select(AuditLog)).all() == []

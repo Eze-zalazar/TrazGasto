@@ -10,6 +10,7 @@ def record_audit_log(
     decision: str,
     reason: str,
     trace_id: str | None = None,
+    commit: bool = True,
 ) -> AuditLog:
     """Append an immutable audit log entry."""
     entry = AuditLog(
@@ -19,6 +20,9 @@ def record_audit_log(
         trace_id=trace_id,
     )
     db.add(entry)
-    db.commit()
-    db.refresh(entry)
+    if commit:
+        db.commit()
+        db.refresh(entry)
+    else:
+        db.flush()
     return entry

@@ -9,8 +9,7 @@ Stack: Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.0, pyodbc, Alembic,
 SQL Server 2022, FastMCP, LangGraph, Langfuse self-hosted, Pytest, Docker Compose.
 
 ## Estado actual
-- Hecho: `app/agent/` (grafo y reglas), `app/schemas/invoice.py`, `tests/test_graph.py`.
-- Falta: API, base de datos, servidor MCP, Docker Compose, Langfuse y evals.
+- Hecho: RF-01 a RF-14 (API, base de datos y Alembic, servidor MCP, grafo, Langfuse, Docker Compose, tests y evals).
 
 ## Arquitectura
 - `app/`: API y grafo. `mcp_server/`: herramientas. `evals/`: 20 casos. `tests/`: Pytest.

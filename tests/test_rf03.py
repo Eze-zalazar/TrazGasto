@@ -169,3 +169,22 @@ def test_audit_log_db_trigger_prevents_raw_update_and_delete(db_session_factory)
         rows = db.scalars(select(AuditLog)).all()
         assert len(rows) == 1
         assert rows[0].decision == "REJECTED"
+
+
+def test_record_audit_log_without_commit_persists_on_caller_commit(db_session_factory):
+    with db_session_factory() as db:
+        invoice = _create_invoice(db)
+        entry = record_audit_log(
+            db,
+            invoice_id=invoice.id,
+            decision="APPROVED",
+            reason="Committed with state change",
+            commit=False,
+        )
+        assert entry.id > 0
+        db.commit()
+
+    with db_session_factory() as db:
+        logs = db.scalars(select(AuditLog)).all()
+        assert len(logs) == 1
+        assert logs[0].decision == "APPROVED"

@@ -1,3 +1,4 @@
+from decimal import Decimal
 import logging
 import os
 import time
@@ -159,7 +160,7 @@ class InvoiceTrace:
         *,
         output: dict[str, Any] | None = None,
         usage_details: dict[str, int] | None = None,
-        cost_details: dict[str, float] | None = None,
+        cost_details: dict[str, Decimal] | None = None,
         error: BaseException | None = None,
     ) -> None:
         """Finalize root span with latency, tokens, estimated cost, and flush."""
@@ -172,7 +173,7 @@ class InvoiceTrace:
 
         latency_ms = round((time.perf_counter() - self._started_at) * 1000.0, 3)
         usage = usage_details or {"input": 0, "output": 0, "total": 0}
-        cost = cost_details or {"total": 0.0}
+        cost = cost_details or {"total": Decimal("0")}
 
         try:
             if self._root_span is not None:
@@ -237,6 +238,6 @@ def _safe_serialize(value: Any) -> Any:
         return {k: _safe_serialize(v) for k, v in value.items()}
     if isinstance(value, list):
         return [_safe_serialize(v) for v in value]
-    if hasattr(value, "__fspath__") or type(value).__name__ == "Decimal":
+    if hasattr(value, "__fspath__") or isinstance(value, Decimal):
         return str(value)
     return value

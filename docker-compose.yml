@@ -98,7 +98,7 @@ services:
     volumes:
       - clickhouse_data:/var/lib/clickhouse
     healthcheck:
-      test: ["CMD", "clickhouse-client", "--user", "${CLICKHOUSE_USER:-clickhouse}", "--password", "${CLICKHOUSE_PASSWORD}", "--query", "SELECT 1"]
+      test: ["CMD", "clickhouse-client", "--query", "SELECT 1"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -126,7 +126,7 @@ services:
       - minio_data:/data
 
   minio-init:
-    image: redis:7-alpine
+    image: alpine:3.20
     container_name: trazgasto-minio-init
     command: ["sh", "-c", "mkdir -p /data/${LANGFUSE_S3_BUCKET:-langfuse}"]
     volumes:

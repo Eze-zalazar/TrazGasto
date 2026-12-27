@@ -35,7 +35,10 @@ def build_graph(tools: Tools, checkpointer, auto_limit: Decimal):
     # Nodo separado del interrupt: al reanudar, el nodo pausado se vuelve a ejecutar.
     def request_approval(state: AgentState, config: RunnableConfig):
         tools.create_approval_request(
-            config["configurable"]["thread_id"], state["invoice"], state["reasons"])
+            config.get("configurable", {}).get("thread_id", ""),
+            state["invoice"],
+            state["reasons"],
+        )
         return {}
 
     def human_review(state: AgentState):

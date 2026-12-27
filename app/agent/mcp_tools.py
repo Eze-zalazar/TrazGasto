@@ -23,4 +23,6 @@ class MCPTools:
     def create_approval_request(
         self, thread_id: str, invoice: dict, reasons: list[str]
     ) -> None:
-        upsert_approval_request(self._db, thread_id, invoice, reasons)
+        upsert_approval_request(
+            self._db, thread_id, invoice, reasons, commit=False
+        )

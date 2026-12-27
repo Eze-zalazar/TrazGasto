@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from evals.run_evals import load_dataset, run_evaluation
 
 
@@ -33,3 +35,5 @@ def test_run_evaluation_achieves_100_percent_accuracy_and_zero_undue_approvals(
     assert summary["anomaly_block_rate_pct"] == 100.0
     assert summary["undue_approvals"] == 0
     assert summary["avg_latency_ms"] >= 0.0
+    assert isinstance(summary["total_cost_usd"], Decimal)
+    assert all(isinstance(r["estimated_cost_usd"], Decimal) for r in summary["results"])

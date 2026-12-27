@@ -65,23 +65,19 @@ def test_default_checkpointer_uses_postgres_saver_lazily(monkeypatch):
         def setup(self):
             events["setup"] += 1
 
-    class FakeCM:
-        def __enter__(self):
+    class FakePool:
+        def __init__(self, conninfo, kwargs):
             events["entered"] += 1
-            return FakeSaver()
 
-        def __exit__(self, exc_type, exc, tb):
+        def close(self):
             events["exited"] += 1
 
     monkeypatch.setenv(
         "CHECKPOINTER_DATABASE_URL",
         "postgresql://user:pass@localhost:5432/trazgasto_checkpoints",
     )
-    monkeypatch.setattr(
-        checkpointer_mod.PostgresSaver,
-        "from_conn_string",
-        lambda url: FakeCM(),
-    )
+    monkeypatch.setattr(checkpointer_mod, "ConnectionPool", FakePool)
+    monkeypatch.setattr(checkpointer_mod, "PostgresSaver", lambda pool: FakeSaver())
 
     s1 = checkpointer_mod.get_default_checkpointer()
     s2 = checkpointer_mod.get_default_checkpointer()

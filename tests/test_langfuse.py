@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -176,7 +177,7 @@ def test_langfuse_records_tools_latency_tokens_cost_and_trace_id(
     root = root_spans[0]
     assert root.ended is True
     assert root.updated["usage_details"] == {"input": 0, "output": 0, "total": 0}
-    assert root.updated["cost_details"] == {"total": 0.0}
+    assert root.updated["cost_details"] == {"total": Decimal("0")}
     assert root.updated["metadata"]["latency_ms"] >= 0
     assert root.updated["metadata"]["tools_invoked"] == [
         "get_budget",

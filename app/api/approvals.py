@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from langgraph.types import Command
@@ -17,7 +18,7 @@ router = APIRouter(prefix="/approvals", tags=["approvals"])
 
 @router.get("", response_model=list[ApprovalRequestRead])
 def list_approvals(
-    status: str | None = None,
+    status: Literal["PENDING", "APPROVED", "REJECTED"] | None = None,
     db: Session = Depends(get_db),
 ):
     stmt = select(ApprovalRequest).order_by(ApprovalRequest.id)
@@ -61,11 +62,21 @@ def resolve_approval(
         config: dict = {"configurable": {"thread_id": thread_id}}
         if trace.callbacks:
             config["callbacks"] = trace.callbacks
+        if graph.get_state(config).next != ("human_review",):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Checkpoint for pending approval not found",
+            )
         result = graph.invoke(
             Command(resume={"approved": payload.approved, "comment": payload.comment}),
             config,
         )
-        decision = result["decision"]
+        decision = result.get("decision")
+        if decision is None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Checkpoint for pending approval not found",
+            )
         trace.finish(output={"decision": decision})
 
     approval.status = decision
@@ -82,9 +93,6 @@ def resolve_approval(
     if invoice is not None:
         invoice.status = decision
 
-    db.commit()
-    db.refresh(approval)
-
     if invoice is not None:
         record_audit_log(
             db,
@@ -92,6 +100,9 @@ def resolve_approval(
             decision=decision,
             reason=payload.comment or f"Human resolution: {decision}",
             trace_id=trace.trace_id,
+            commit=False,
         )
 
+    db.commit()
+    db.refresh(approval)
     return approval

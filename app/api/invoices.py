@@ -1,4 +1,5 @@
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
+import logging
 import os
 from uuid import uuid4
 
@@ -13,6 +14,7 @@ from app.observability import InvoiceTrace
 from app.schemas.invoice import Invoice, InvoiceProcessResponse
 
 router = APIRouter(prefix="/invoices", tags=["invoices"])
+logger = logging.getLogger(__name__)
 
 
 def get_checkpointer():
@@ -20,7 +22,16 @@ def get_checkpointer():
 
 
 def get_auto_approval_limit() -> Decimal:
-    return Decimal(os.environ.get("AUTO_APPROVAL_LIMIT", "500.00"))
+    raw = os.environ.get("AUTO_APPROVAL_LIMIT", "500.00")
+    try:
+        limit = Decimal(raw)
+    except InvalidOperation:
+        logger.warning("Invalid AUTO_APPROVAL_LIMIT=%r; using 500.00", raw)
+        return Decimal("500.00")
+    if not limit.is_finite() or limit <= 0:
+        logger.warning("Invalid AUTO_APPROVAL_LIMIT=%r; using 500.00", raw)
+        return Decimal("500.00")
+    return limit
 
 
 @router.post("/process", response_model=InvoiceProcessResponse)
@@ -70,6 +81,8 @@ def process_invoice(
         try:
             result = graph.invoke({"invoice": invoice_data}, config)
         except ValueError as exc:
+            if "Budget not found" not in str(exc):
+                raise
             db.rollback()
             trace.finish(error=exc)
             raise HTTPException(
@@ -81,17 +94,23 @@ def process_invoice(
         trace.finish(output={"decision": decision, "reasons": reasons})
 
     record.status = decision
-    db.commit()
-    db.refresh(record)
+    duplicate_match = result.get("duplicate_match")
+    if isinstance(duplicate_match, dict) and duplicate_match.get("amount") is not None:
+        duplicate_match = {**duplicate_match, "amount": str(duplicate_match["amount"])}
 
     audit_reason = ", ".join(reasons) if reasons else "Auto-approved"
+    if isinstance(duplicate_match, dict) and duplicate_match.get("id") is not None:
+        audit_reason += f" (duplicate of invoice {duplicate_match['id']})"
     record_audit_log(
         db,
         invoice_id=record.id,
         decision=decision,
         reason=audit_reason,
         trace_id=trace.trace_id,
+        commit=False,
     )
+    db.commit()
+    db.refresh(record)
 
     return InvoiceProcessResponse(
         invoice_id=record.id,
@@ -99,4 +118,5 @@ def process_invoice(
         status=record.status,
         reasons=reasons,
         invoice=payload,
+        duplicate_match=duplicate_match,
     )

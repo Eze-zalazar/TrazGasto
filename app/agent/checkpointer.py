@@ -1,23 +1,28 @@
-from contextlib import AbstractContextManager
 import os
 
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.postgres import PostgresSaver
+from psycopg.rows import dict_row
+from psycopg_pool import ConnectionPool
 
 _checkpointer = None
-_checkpointer_cm: AbstractContextManager | None = None
+_pool: ConnectionPool | None = None
 
 
 def get_default_checkpointer():
     """Return a lazily initialized checkpointer (PostgresSaver if configured, else InMemorySaver)."""
-    global _checkpointer, _checkpointer_cm
+    global _checkpointer, _pool
     if _checkpointer is None:
         db_url = os.environ.get("CHECKPOINTER_DATABASE_URL")
         if db_url:
-            cm = PostgresSaver.from_conn_string(db_url)
-            saver = cm.__enter__()
-            saver.setup()
-            _checkpointer_cm = cm
+            pool = ConnectionPool(conninfo=db_url, kwargs={"row_factory": dict_row})
+            try:
+                saver = PostgresSaver(pool)
+                saver.setup()
+            except Exception:
+                pool.close()
+                raise
+            _pool = pool
             _checkpointer = saver
         else:
             _checkpointer = InMemorySaver()
@@ -25,9 +30,9 @@ def get_default_checkpointer():
 
 
 def close_checkpointer() -> None:
-    """Close the active PostgresSaver context manager if open."""
-    global _checkpointer, _checkpointer_cm
-    if _checkpointer_cm is not None:
-        _checkpointer_cm.__exit__(None, None, None)
-        _checkpointer_cm = None
+    """Close the active PostgreSQL connection pool if open."""
+    global _checkpointer, _pool
+    if _pool is not None:
+        _pool.close()
+        _pool = None
     _checkpointer = None
