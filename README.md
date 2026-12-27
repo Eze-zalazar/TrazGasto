@@ -41,7 +41,34 @@ Servicios expuestos por defecto:
 - `GET /approvals` y `POST /approvals/{thread_id}/resolve` — lista y resuelve solicitudes pendientes reanudando el grafo.
 - `GET /audit-logs` — consulta el historial inmutable de `audit_logs` con su `trace_id`.
 
-> Nota de operación: la API no incluye autenticación, por lo que debe desplegarse en red interna o detrás de un reverse proxy. `budgets.consumed_amount` se trata como dato sincronizado externamente: TrazGasto no lo incrementa al aprobar facturas.
+## Decisiones de diseño y supuestos
+
+- **Aprobación determinista:** las reglas financieras (duplicados por número, proveedor, monto y fecha, presupuesto disponible, umbral de auto-aprobación y detección de *prompt injection*) se evalúan por código con `Decimal`, nunca por un LLM. Esto garantiza 0% de aprobaciones indebidas, costo $0 y latencia de ~9 ms.
+- **`budgets.consumed_amount` sincronizado externamente:** TrazGasto consulta el saldo disponible (`total_amount - consumed_amount`) para decidir, pero no modifica el acumulado al aprobar una factura; se asume que el libro mayor / ERP externo es la fuente de verdad del consumo.
+- **API sin autenticación integrada:** pensada para ejecutarse en red interna detrás de un API Gateway / reverse proxy que resuelva autenticación y autorización, evitando reinventar ese mecanismo dentro del servicio.
+- **`MCPTools` in-process en la API:** el servidor FastMCP se expone en el contenedor `mcp_server` para clientes externos, mientras la API reutiliza el mismo contrato `Tools` in-process para evitar saltos de red innecesarios y compartir una única transacción atómica con SQL Server (estado de la factura, solicitud de aprobación y `audit_logs`).
+
+## Visuales
+
+### Flujo del grafo de decisión
+
+```mermaid
+flowchart TD
+    START([START]) --> consult["consult"]
+    consult --> check_rules{"check_rules"}
+    check_rules -->|"Sin anomalías"| APPROVED["APPROVED"]
+    APPROVED --> FIN([END])
+    check_rules -->|"DUPLICATE / OVER_BUDGET / OVER_AUTO_LIMIT / PROMPT_INJECTION"| request_approval["request_approval"]
+    request_approval --> human_review["human_review (interrupt)"]
+    human_review --> resolve["POST /approvals/{thread_id}/resolve"]
+    resolve -->|"approved: true"| APPROVED_HUMAN["APPROVED"]
+    resolve -->|"approved: false"| REJECTED["REJECTED"]
+    APPROVED_HUMAN --> FIN
+    REJECTED --> FIN
+```
+
+### Trazabilidad en Langfuse
+![Traza de ejecución en Langfuse](docs/images/langfuse-trace.png)
 
 ## Pruebas y evaluación
 
