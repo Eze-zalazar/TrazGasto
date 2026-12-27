@@ -21,4 +21,5 @@ class InvoiceProcessResponse(BaseModel):
     invoice_id: int
     thread_id: str
     status: str
+    reasons: list[str] = Field(default_factory=list)
     invoice: Invoice

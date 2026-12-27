@@ -12,9 +12,19 @@ from .tools import Tools
 def build_graph(tools: Tools, checkpointer, auto_limit: Decimal):
     def consult(state: AgentState):
         inv = state["invoice"]
+        budget = tools.get_budget(inv["company_id"], inv["area"])
+        available = budget["available"] if isinstance(budget, dict) else budget
+        dup_result = tools.check_duplicate_invoice(inv)
+        if isinstance(dup_result, dict):
+            is_duplicate = bool(dup_result["is_duplicate"])
+            duplicate_match = dup_result.get("match")
+        else:
+            is_duplicate = bool(dup_result)
+            duplicate_match = None
         return {
-            "available_budget": str(tools.get_budget(inv["company_id"], inv["area"])),
-            "is_duplicate": tools.check_duplicate_invoice(inv),
+            "available_budget": str(available),
+            "is_duplicate": is_duplicate,
+            "duplicate_match": duplicate_match,
         }
 
     def check_rules(state: AgentState):

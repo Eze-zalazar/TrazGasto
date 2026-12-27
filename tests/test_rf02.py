@@ -48,6 +48,12 @@ def _create_company(client: TestClient) -> int:
 
 def test_process_valid_invoice(client: TestClient, db_session_factory):
     company_id = _create_company(client)
+    budget_resp = client.post(
+        "/budgets",
+        json={"company_id": company_id, "area": "IT", "total_amount": "1000.00"},
+    )
+    assert budget_resp.status_code == 201
+
     resp = client.post(
         "/invoices/process",
         json={
@@ -63,7 +69,7 @@ def test_process_valid_invoice(client: TestClient, db_session_factory):
     )
     assert resp.status_code == 200
     body = resp.json()
-    assert body["status"] == "RECEIVED"
+    assert body["status"] == "APPROVED"
     assert body["invoice_id"] > 0
     assert len(body["thread_id"]) > 0
     assert body["invoice"]["invoice_number"] == "FAC-0001"

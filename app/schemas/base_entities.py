@@ -64,3 +64,14 @@ class PurchaseOrderRead(BaseModel):
     amount: Decimal
     status: str
     created_at: datetime
+
+
+class AuditLogRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    invoice_id: int
+    decision: str
+    reason: str
+    trace_id: str | None
+    created_at: datetime

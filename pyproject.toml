@@ -5,6 +5,7 @@ requires-python = ">=3.12"
 dependencies = [
     "alembic",
     "fastapi",
+    "fastmcp",
     "langgraph",
     "pydantic>=2",
     "pyodbc",
