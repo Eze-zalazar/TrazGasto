@@ -15,3 +15,10 @@ class Invoice(BaseModel):
     issue_date: date
     concept: str = Field(default="", max_length=1000)
     notes: str = Field(default="", max_length=2000)
+
+
+class InvoiceProcessResponse(BaseModel):
+    invoice_id: int
+    thread_id: str
+    status: str
+    invoice: Invoice

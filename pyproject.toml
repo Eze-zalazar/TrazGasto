@@ -2,11 +2,22 @@
 name = "TrazGasto"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = ["langgraph", "pydantic>=2"]
+dependencies = [
+    "alembic",
+    "fastapi",
+    "langgraph",
+    "pydantic>=2",
+    "pyodbc",
+    "sqlalchemy>=2.0",
+    "uvicorn",
+]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+dev = ["httpx", "pytest"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+
+[tool.setuptools.packages.find]
+include = ["app*", "mcp_server*"]
