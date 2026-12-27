@@ -125,6 +125,14 @@ services:
     volumes:
       - minio_data:/data
 
+  minio-init:
+    image: redis:7-alpine
+    container_name: trazgasto-minio-init
+    command: ["sh", "-c", "mkdir -p /data/${LANGFUSE_S3_BUCKET:-langfuse}"]
+    volumes:
+      - minio_data:/data
+    restart: "no"
+
   langfuse-worker:
     image: langfuse/langfuse-worker:3
     container_name: trazgasto-langfuse-worker
@@ -163,6 +171,8 @@ services:
         condition: service_healthy
       minio:
         condition: service_started
+      minio-init:
+        condition: service_completed_successfully
 
   langfuse-web:
     image: langfuse/langfuse:3
@@ -179,6 +189,8 @@ services:
         condition: service_healthy
       minio:
         condition: service_started
+      minio-init:
+        condition: service_completed_successfully
 
 volumes:
   sqlserver_data:
